@@ -13,6 +13,7 @@
 
 #include "BtIntel.h"
 #include "Log.h"
+#include <kern/clock.h>
 
 #define super OSObject
 OSDefineMetaClassAndAbstractStructors(BtIntel, OSObject)
@@ -58,11 +59,61 @@ intelSendHCISync(HciCommandHdr *cmd, void *event, uint32_t eventBufSize, uint32_
         XYLog("%s sendHCIRequest failed: %s %d\n", __FUNCTION__, m_pUSBDeviceController->stringFromReturn(ret), ret);
         return false;
     }
-    if ((ret = m_pUSBDeviceController->interruptPipeRead(event, eventBufSize, size, timeout)) != kIOReturnSuccess) {
-        XYLog("%s interruptPipeRead failed: %s %d\n", __FUNCTION__, m_pUSBDeviceController->stringFromReturn(ret), ret);
-        return false;
+    /* Wait for the Command Complete or Command Status that carries our
+     * opcode, as Linux __hci_cmd_sync does. Anything else is skipped:
+     * a controller that kept its operational firmware across a warm
+     * restart can still be running the previous session's LE scan and
+     * queues LE Advertising Reports ahead of our reply (AX200: 8-41 of
+     * them). Taking the first event as the reply made Read Version fail
+     * at random with "Intel version event size mismatch".
+     */
+    uint8_t buf[CMD_BUF_MAX_SIZE];
+    uint32_t len = 0;
+    uint32_t skipped = 0;
+    uint64_t deadline, now, ns;
+    clock_interval_to_deadline(timeout, kMillisecondScale, &deadline);
+    while (true) {
+        clock_get_uptime(&now);
+        if (now >= deadline) {
+            XYLog("%s no reply to 0x%04x (skipped %u events)\n", __FUNCTION__, OSSwapLittleToHostInt16(cmd->opcode), skipped);
+            return false;
+        }
+        absolutetime_to_nanoseconds(deadline - now, &ns);
+        if ((ret = m_pUSBDeviceController->interruptPipeRead(buf, sizeof(buf), &len, (uint32_t)(ns / NSEC_PER_MSEC) + 1)) != kIOReturnSuccess) {
+            XYLog("%s interruptPipeRead failed: %s %d\n", __FUNCTION__, m_pUSBDeviceController->stringFromReturn(ret), ret);
+            return false;
+        }
+        if (isReplyTo(buf, len, cmd->opcode)) {
+            break;
+        }
+        skipped++;
+    }
+    if (skipped) {
+        XYLog("%s skipped %u unrelated events before the reply to 0x%04x\n", __FUNCTION__, skipped, OSSwapLittleToHostInt16(cmd->opcode));
+    }
+    if (event) {
+        memcpy(event, buf, min(len, eventBufSize));
+    }
+    if (size) {
+        *size = min(len, eventBufSize);
     }
     return true;
+}
+
+bool BtIntel::
+isReplyTo(const uint8_t *evt, uint32_t len, uint16_t opcode)
+{
+    /* Command Complete: evt, plen, ncmd, opcode (LE16), params...
+     * Command Status:   evt, plen, status, ncmd, opcode (LE16)
+     * opcode is compared in wire (little-endian) order on both sides.
+     */
+    if (len >= 5 && evt[0] == 0x0e && evt[1] >= 3) {
+        return memcmp(&evt[3], &opcode, sizeof(opcode)) == 0;
+    }
+    if (len >= 6 && evt[0] == 0x0f && evt[1] >= 4) {
+        return memcmp(&evt[4], &opcode, sizeof(opcode)) == 0;
+    }
+    return false;
 }
 
 bool BtIntel::

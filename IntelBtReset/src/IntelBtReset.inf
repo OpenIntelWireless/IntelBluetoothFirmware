@@ -1,0 +1,39 @@
+## @file
+#  Send the Intel AX200 Bluetooth back to its bootloader before macOS starts.
+#
+#  Copyright (c) 2026, d3vl0pr. All rights reserved.<BR>
+#  SPDX-License-Identifier: BSD-3-Clause
+##
+
+[Defines]
+  INF_VERSION    = 0x00010005
+  BASE_NAME      = IntelBtReset
+  FILE_GUID      = AF24C8A7-B48F-4300-A6F9-5FB105290D34
+  MODULE_TYPE    = UEFI_DRIVER
+  VERSION_STRING = 1.0
+  ENTRY_POINT    = IntelBtResetEntry
+
+[Sources]
+  IntelBtReset.c
+  IntelBtHci.c
+  IntelBtHci.h
+
+[Packages]
+  MdePkg/MdePkg.dec
+  OpenCorePkg/OpenCorePkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  MemoryAllocationLib
+  OcBootManagementLib
+  OcFlexArrayLib
+  PrintLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+  UefiRuntimeServicesTableLib
+
+[Protocols]
+  gEfiLoadedImageProtocolGuid  ## CONSUMES
+  gEfiUsbIoProtocolGuid        ## CONSUMES
