@@ -190,6 +190,7 @@ public:
 protected:
     
     bool intelSendHCISync(HciCommandHdr *cmd, void *event, uint32_t eventBufSize, uint32_t *size, int timeout);
+    static bool isReplyTo(const uint8_t *evt, uint32_t len, uint16_t opcode);
     
     bool intelSendHCISyncEvent(HciCommandHdr *cmd, void *event, uint32_t eventBufSize, uint32_t *size, uint8_t syncEvent, int timeout);
     
