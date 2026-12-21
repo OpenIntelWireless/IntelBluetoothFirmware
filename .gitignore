@@ -8,3 +8,6 @@ FwBinary.cpp
 MacKernelSDK
 Lilu.kext
 zlib_compress_fw.pyc
+
+# local build output (scripts/build-local.sh)
+out/

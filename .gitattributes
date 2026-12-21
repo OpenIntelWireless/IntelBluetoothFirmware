@@ -1,0 +1,11 @@
+* text=auto
+*.sh text eol=lf
+*.zsh text eol=lf
+*.plist text eol=lf
+*.plist.bak-* -text
+*.cpp text eol=lf
+*.hpp text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.png binary
+*.zip binary
