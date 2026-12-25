@@ -225,9 +225,12 @@ interruptHandler(void *owner, void *parameter, IOReturn status, uint32_t bytesTr
     }
     
     InterruptResp *resp = (InterruptResp *)parameter;
+    IOLockLock(controller->_hciLock);
     resp->status = status;
     resp->dataLen = bytesTransferred;
+    resp->done = true;
     IOLockWakeup(controller->_hciLock, controller, true);
+    IOLockUnlock(controller->_hciLock);
 }
 
 IOReturn USBDeviceController::
@@ -251,9 +254,12 @@ interruptPipeRead(void *buf, uint32_t buf_size, uint32_t *size, uint32_t timeout
     
     if (ret == kIOReturnSuccess) {
         IOLockLock(_hciLock);
-        if (IOLockSleepDeadline(_hciLock, this, deadline, THREAD_INTERRUPTIBLE) != THREAD_AWAKENED) {
+        // The read may complete before we get here.
+        while (!interrupResp.done && IOLockSleepDeadline(_hciLock, this, deadline, THREAD_INTERRUPTIBLE) == THREAD_AWAKENED);
+        if (!interrupResp.done) {
             IOLockUnlock(_hciLock);
-            m_pInterruptReadPipe->abort();
+            // The completion writes to our stack, so wait for it.
+            m_pInterruptReadPipe->abort(IOUSBHostIOSource::kAbortSynchronous);
             XYLog("%s Timeout\n", __FUNCTION__);
             return kIOReturnTimeout;
         }
